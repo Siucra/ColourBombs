@@ -1,0 +1,12 @@
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\sfml-graphics-d-3.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\sfml-window-d-3.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\sfml-system-d-3.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\harfbuzz.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\freetyped.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\zd.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\bz2d.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\libpng16d.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\brotlidec.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\brotlicommon.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\x64\Debug\SheenBidi.dll
+C:\Users\05den\OneDrive\Documents\GitHub\ColourBombs\ColourBombApp\ColourBombApp\x64\Debug\ColourBo.AABB13E2.Up2Date

@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="ColourBombApp.vcxproj" Id="1a0180ef-0f9d-4622-a177-9d3a14aa0fec" />
+</Solution>

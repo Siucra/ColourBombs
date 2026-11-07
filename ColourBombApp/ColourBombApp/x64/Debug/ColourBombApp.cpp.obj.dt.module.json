@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "revision": 0,
+    "rules": [
+        {
+            "primary-output": "ColourBombApp\\x64\\Debug\\ColourBombApp.obj",
+            "outputs": [
+                "ColourBombApp\\x64\\Debug\\ColourBombApp.cpp.obj.dt.module.json",
+                "ColourBombApp\\x64\\Debug\\ColourBombApp.cpp.obj.dt.d.json"
+            ],
+            "requires": []
+        }
+    ]
+}
