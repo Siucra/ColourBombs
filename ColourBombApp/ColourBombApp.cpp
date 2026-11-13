@@ -3,8 +3,19 @@
 
 #include <SFML/Window.hpp>
 #include <SFML/Graphics.hpp>
+#include <iostream>
 
 enum class State {Menu, Playing};
+
+void onRectangleClicked(int rectangleId) {
+    // rectangleId: 0 for left square, 1 for right square
+    if (rectangleId == 0) {
+        std::cout << "Left rectangle clicked\n";
+    }
+    else if (rectangleId == 1) {
+        std::cout << "Right rectangle clicked\n";
+    }
+}
 
 void centreText(sf::Text& text, const sf::RectangleShape& button) {
     sf::FloatRect bounds = text.getLocalBounds();
@@ -16,63 +27,64 @@ void centreText(sf::Text& text, const sf::RectangleShape& button) {
         btn.position.y + btn.size.y/2.f});
 }
 
-void drawMenu() {
-    //main menu
-    sf::Font font("assets/GoogleSans.ttf");
+struct Menu {
+	sf::RectangleShape tutorialBtn,playBtn,exitBtn;
+	sf::Text tutorialBtnTxt, playBtnTxt, exitBtnTxt;
 
+    Menu(const sf::Font& font) :
+        tutorialBtnTxt(font, "Tutorial", 24),
+        playBtnTxt(font, "Play", 24),
+        exitBtnTxt(font, "Exit", 24)
+    {
+        tutorialBtn.setSize({280.f,50.f});
+        tutorialBtn.setPosition({ 275.f,100.f });
+        tutorialBtn.setFillColor(sf::Color::Blue);
 
-    sf::RectangleShape tutorialBtn({ 280.f, 50.f }); //size
-    tutorialBtn.setPosition({ 275, 100 });//position
-    tutorialBtn.setFillColor(sf::Color::Blue);
+        playBtn.setSize({ 280.f,50.f });
+        playBtn.setPosition({ 275.f,250.f });
+        playBtn.setFillColor(sf::Color::Blue);
 
-    sf::Text tutorialBtnTxt(font);
-    tutorialBtnTxt.setString("Tutorial");
-    tutorialBtnTxt.setCharacterSize(24);
-    tutorialBtnTxt.setFillColor(sf::Color::White);
+        exitBtn.setSize({ 280.f,50.f });
+        exitBtn.setPosition({ 275.f,400.f });
+        exitBtn.setFillColor(sf::Color::Blue);
 
-    centreText(tutorialBtnTxt, tutorialBtn);
-
-
-
-    sf::RectangleShape playBtn({ 280.f, 50.f });
-    playBtn.setPosition({ 275, 250 }); //position
-    playBtn.setFillColor(sf::Color::Blue);
-
-
-    sf::RectangleShape exitBtn({ 280.f, 50.f });
-    exitBtn.setPosition({ 275, 400 }); //position
-    exitBtn.setFillColor(sf::Color::Red);
-
-
-    sf::RenderWindow window(sf::VideoMode({ 800,600 }), "Menu");
-
-    //run the program as long as the window is open
-    while (window.isOpen()) {
-        //check all the window's events that were triggered since the last iteration of the loop (without this the page becomes unresponsive)
-        while (const std::optional event = window.pollEvent())
-        {
-            //close the window if the user presses the close button
-            if (event->is<sf::Event::Closed>())
-                window.close();
-        }
-
-        window.clear(sf::Color::White);
-        window.draw(tutorialBtn);
-        window.draw(tutorialBtnTxt);
-        window.draw(playBtn);
-        window.draw(exitBtn);
-        window.display();
+        centreText(tutorialBtnTxt, tutorialBtn);
+        centreText(playBtnTxt, playBtn);
+        centreText(exitBtnTxt, exitBtn);
 
     }
 
-}
+    void draw(sf::RenderWindow& window) {
+        window.draw(tutorialBtn);
+        window.draw(tutorialBtnTxt);
+        window.draw(playBtn);
+        window.draw(playBtnTxt);
+        window.draw(exitBtn);
+        window.draw(exitBtnTxt);
+    }
+
+    void handleClick(sf::Vector2f pos, sf::RenderWindow& window, State& state) {
+        if (tutorialBtn.getGlobalBounds().contains(pos))
+            std::cout << "Tutorial Clicked\n";//test msg for console
+
+        else if (playBtn.getGlobalBounds().contains(pos))
+            state = State::Playing;
+
+        else if (exitBtn.getGlobalBounds().contains(pos))
+            window.close();
+    }
+
+};
 
 
 int main()
 {
-    drawMenu();
+    //drawMenu();
     sf::RenderWindow window(sf::VideoMode({800,600}),"Colour Bombs");
     State state = State::Menu;
+    sf::Font font("assets/GoogleSans.ttf");
+
+    Menu menu(font);
 
     sf::RectangleShape rectangleLeft({ 50.f, 50.f });
     rectangleLeft.setPosition({ 100.f, 275.f });//position
@@ -82,32 +94,41 @@ int main()
     rectangleRight.setPosition({ 650.f, 275.f }); //position
     rectangleRight.setFillColor(sf::Color::Black);
    
-    //run the program as long as the window is open
-    while (window.isOpen()) {
+	//run the program as long as the window is open
+	while (window.isOpen()) {
 		//check all the window's events that were triggered since the last iteration of the loop (without this the page becomes unresponsive)
-        while (const std::optional event = window.pollEvent())
-        {
+		while (const std::optional event = window.pollEvent())
+		{
 			//close the window if the user presses the close button
-            if (event->is<sf::Event::Closed>())
-                window.close();
-        }
+			if (event->is<sf::Event::Closed>())
+				window.close();
+
+			// Handle mouse click events
+			if (event->is<sf::Event::MouseButtonPressed>()) {
+                sf::Vector2f pos = static_cast<sf::Vector2f>(sf::Mouse::getPosition(window));
+
+                if (state == State::Menu)
+                    menu.handleClick(pos, window, state);
+                else if (state == State::Playing) {
+                    if (rectangleLeft.getGlobalBounds().contains(pos))
+                        onRectangleClicked(0);
+                    else if (rectangleRight.getGlobalBounds().contains(pos))
+                        onRectangleClicked(1);
+                }
+			}
+		}
 
         window.clear(sf::Color::White);
-        window.draw(rectangleLeft);
-        window.draw(rectangleRight);
+
+        if(state == State::Menu)
+            menu.draw(window);
+        else if (state == State::Playing) {
+            window.draw(rectangleLeft);
+            window.draw(rectangleRight);
+        }
+
+ 
         window.display();
 
     }
 }
-
-
-// Run program: Ctrl + F5 or Debug > Start Without Debugging menu
-// Debug program: F5 or Debug > Start Debugging menu
-
-// Tips for Getting Started: 
-//   1. Use the Solution Explorer window to add/manage files
-//   2. Use the Team Explorer window to connect to source control
-//   3. Use the Output window to see build output and other messages
-//   4. Use the Error List window to view errors
-//   5. Go to Project > Add New Item to create new code files, or Project > Add Existing Item to add existing code files to the project
-//   6. In the future, to open this project again, go to File > Open > Project and select the .sln file
