@@ -76,59 +76,70 @@ struct Menu {
 
 };
 
+struct Game {
+	sf::RectangleShape redSqrZone, blackSqrZone;
 
-int main()
-{
-    //drawMenu();
+    Game() {
+		redSqrZone.setSize({ 50.f, 50.f });
+		redSqrZone.setPosition({ 100.f, 275.f });
+		redSqrZone.setFillColor(sf::Color::Red);
+
+		blackSqrZone.setSize({ 50.f, 50.f });
+		blackSqrZone.setPosition({ 650.f, 275.f });
+		blackSqrZone.setFillColor(sf::Color::Black);
+	    }
+
+	void draw(sf::RenderWindow& window) {
+		window.draw(redSqrZone);
+		window.draw(blackSqrZone);
+	}
+
+	void handleClick(sf::Vector2f pos) {
+		if (redSqrZone.getGlobalBounds().contains(pos))
+			onRectangleClicked(0);
+		else if (blackSqrZone.getGlobalBounds().contains(pos))
+			onRectangleClicked(1);
+	}
+};
+
+
+int main(){
     sf::RenderWindow window(sf::VideoMode({800,600}),"Colour Bombs");
     State state = State::Menu;
     sf::Font font("assets/GoogleSans.ttf");
 
     Menu menu(font);
-
-    sf::RectangleShape rectangleLeft({ 50.f, 50.f });
-    rectangleLeft.setPosition({ 100.f, 275.f });//position
-    rectangleLeft.setFillColor(sf::Color::Magenta);
-
-    sf::RectangleShape rectangleRight({ 50.f, 50.f });
-    rectangleRight.setPosition({ 650.f, 275.f }); //position
-    rectangleRight.setFillColor(sf::Color::Black);
+    Game game;
    
 	//run the program as long as the window is open
 	while (window.isOpen()) {
 		//check all the window's events that were triggered since the last iteration of the loop (without this the page becomes unresponsive)
-		while (const std::optional event = window.pollEvent())
-		{
-			//close the window if the user presses the close button
-			if (event->is<sf::Event::Closed>())
-				window.close();
+        while (const std::optional event = window.pollEvent()) {
+            //close the window if the user presses the close button
+            if (event->is<sf::Event::Closed>())
+                window.close();
 
-			// Handle mouse click events
-			if (event->is<sf::Event::MouseButtonPressed>()) {
+            // Handle mouse click events
+            if (event->is<sf::Event::MouseButtonPressed>()) {
                 sf::Vector2f pos = static_cast<sf::Vector2f>(sf::Mouse::getPosition(window));
 
                 if (state == State::Menu)
                     menu.handleClick(pos, window, state);
-                else if (state == State::Playing) {
-                    if (rectangleLeft.getGlobalBounds().contains(pos))
-                        onRectangleClicked(0);
-                    else if (rectangleRight.getGlobalBounds().contains(pos))
-                        onRectangleClicked(1);
-                }
-			}
-		}
+                else if (state == State::Playing)
+                    game.handleClick(pos);
 
-        window.clear(sf::Color::White);
+            }
 
-        if(state == State::Menu)
-            menu.draw(window);
-        else if (state == State::Playing) {
-            window.draw(rectangleLeft);
-            window.draw(rectangleRight);
+            window.clear(sf::Color::White);
+
+            if (state == State::Menu)
+                menu.draw(window);
+            else if (state == State::Playing)
+                game.draw(window);
+
+
+
+            window.display();
         }
-
- 
-        window.display();
-
     }
 }
