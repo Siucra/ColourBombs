@@ -80,9 +80,20 @@ struct Menu {
 
 };
 
+struct Ball {
+    sf::CircleShape shape;
+    float speed;
+    float delay;
+
+};
+
 struct Game {
     sf::RectangleShape redSqrZone, blackSqrZone;
-    std::vector<sf::CircleShape>balls;
+    std::vector<Ball>balls;
+
+    std::uniform_real_distribution<float> speedDist{ 8.f, 40.f };   // each ball picks its own
+    std::uniform_real_distribution<float> delayDist{ 0.f, 3.f };
+
     sf::Text gameOverText;
 
     int dragIndex = -1;
@@ -91,7 +102,6 @@ struct Game {
     sf::Clock spawnClock;
     float nextSpawn = 0.f;
     bool started = false;
-    float fallSpeed = 60.f; //pixels per second
 
     std::mt19937 rng{ std::random_device{}() };
     std::uniform_real_distribution<float> gapDist{ 1.f, 5.f };
@@ -119,7 +129,7 @@ struct Game {
         window.draw(redSqrZone);
         window.draw(blackSqrZone);
         for (const auto& ball : balls)
-            window.draw(ball);
+            window.draw(ball.shape);
     }
 
     void drawGameOver(sf::RenderWindow& window) {
@@ -139,8 +149,8 @@ struct Game {
         sf::Vector2f c = pos + sf::Vector2f(r, r);
         for (int i = 0; i < (int)balls.size(); ++i) {
             if (i == ignore) continue;
-            float orad = balls[i].getRadius();
-            sf::Vector2f oc = balls[i].getPosition() + sf::Vector2f(orad, orad);
+            float orad = balls[i].shape.getRadius();
+            sf::Vector2f oc = balls[i].shape.getPosition() + sf::Vector2f(orad, orad);
             float dx = c.x - oc.x;
             float dy = c.y - oc.y;
             float minDist = r + orad;
@@ -159,9 +169,9 @@ struct Game {
 
     void handlePress(sf::Vector2f pos) {
         for (int i = (int)balls.size() - 1;i >= 0;--i) {
-            if (balls[i].getGlobalBounds().contains(pos)) {
+            if (balls[i].shape.getGlobalBounds().contains(pos)) {
                 dragIndex = i;
-                dragOffset = balls[i].getPosition() - pos;
+                dragOffset = balls[i].shape.getPosition() - pos;
                 break;
             }
         }
@@ -169,21 +179,22 @@ struct Game {
 
     void handleMove(sf::Vector2f pos) {
         if (dragIndex == -1) return;
-
-        float r = balls[dragIndex].getRadius();
-        sf::Vector2f current = balls[dragIndex].getPosition();
+        
+        auto& shape = balls[dragIndex].shape;
+        float r = shape.getRadius();
+        sf::Vector2f current = shape.getPosition();
         sf::Vector2f target = clampToWindow(pos + dragOffset,r);
 
         if (!overlapsOthers(target, r, dragIndex))
-            balls[dragIndex].setPosition(target);
+            shape.setPosition(target);
         else if (!overlapsOthers({ target.x, current.y }, r, dragIndex))
-            balls[dragIndex].setPosition({ target.x, current.y });
+            shape.setPosition({ target.x, current.y });
         else if (!overlapsOthers({ current.x, target.y }, r, dragIndex))
-            balls[dragIndex].setPosition({ current.x, target.y });
+            shape.setPosition({ current.x, target.y });
     }
 
 	void handleRelease(State& state) {
-        if (dragIndex != -1 && touchingBlack(balls[dragIndex])) {
+        if (dragIndex != -1 && touchingBlack(balls[dragIndex].shape)) {
             state = State::GameOver;
            
         }
@@ -209,10 +220,13 @@ struct Game {
         for (int attempt = 0;attempt < 50; ++attempt) {
             sf::Vector2f pos{ xDist(rng),0.f };
             if (!overlapsOthers(pos, r)) {
-                sf::CircleShape ball(r);
-                ball.setFillColor(sf::Color::Magenta);
-                ball.setPosition(pos);
-                balls.push_back(ball);
+                Ball (b);
+                b.shape.setRadius(r);
+                b.shape.setFillColor(sf::Color::Magenta);
+                b.shape.setPosition(pos);
+                b.speed = speedDist(rng);
+                b.delay = delayDist(rng);
+                balls.push_back(b);
                 return true;
             }
         }
@@ -234,19 +248,25 @@ struct Game {
 
         // moving + removing, going backwards so erasing is safe
         for (int i = (int)balls.size() - 1; i >= 0; --i) {
-            if (i == dragIndex) continue;// the player's ball stays under their control
+            if (i == dragIndex) continue;
 
-			float r = balls[i].getRadius();
-            sf::Vector2f pos = balls[i].getPosition();
-            sf::Vector2f next = clampToWindow({ pos.x, pos.y + fallSpeed * dt }, r);
+            Ball& b = balls[i];
+
+            if (b.delay > 0.f) { 
+                b.delay -= dt;
+                continue;
+            }
+
+            float r = b.shape.getRadius();
+            sf::Vector2f pos = b.shape.getPosition();
+            sf::Vector2f next = clampToWindow({ pos.x, pos.y + b.speed * dt }, r);
 
             if (!overlapsOthers(next, r, i))
-                balls[i].setPosition(next);
+                b.shape.setPosition(next);
         }
     }
 
 };
-
 
 int main() {
     sf::RenderWindow window(sf::VideoMode({ 800,600 }), "Colour Bombs");
@@ -256,12 +276,10 @@ int main() {
 
     Menu menu(font);
     Game game(font);
-
-	float dt = frameClock.restart().asSeconds();
-    float fallSpeed = 20.f; //pixels per second
  
     //run the program as long as the window is open
     while (window.isOpen()) {
+        float dt = frameClock.restart().asSeconds();
         //check all the window's events that were triggered since the last iteration of the loop (without this the page becomes unresponsive)
         while (const std::optional event = window.pollEvent())
         {
@@ -280,7 +298,7 @@ int main() {
             if (const auto* mouse = event->getIf<sf::Event::MouseMoved>()) {
                 if (state == State::Playing)
                     game.handleMove(window.mapPixelToCoords(mouse->position));
-                    game.update(dt);
+                    
             }
 
             if (event->is<sf::Event::MouseButtonReleased>()) {
@@ -289,6 +307,9 @@ int main() {
             }
         }
         window.clear(sf::Color::White);
+
+        if (state == State::Playing)
+            game.update(dt);
 
         if (state == State::Menu)
             menu.draw(window);
