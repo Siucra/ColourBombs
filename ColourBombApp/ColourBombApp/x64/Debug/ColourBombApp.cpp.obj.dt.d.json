@@ -262,7 +262,8 @@
             "c:\\vcpkg\\installed\\x64-windows\\include\\sfml\\graphics\\sprite.hpp",
             "c:\\vcpkg\\installed\\x64-windows\\include\\sfml\\graphics\\text.hpp",
             "c:\\vcpkg\\installed\\x64-windows\\include\\sfml\\graphics\\vertexbuffer.hpp",
-            "c:\\program files\\microsoft visual studio\\18\\community\\vc\\tools\\msvc\\14.51.36231\\include\\iostream"
+            "c:\\program files\\microsoft visual studio\\18\\community\\vc\\tools\\msvc\\14.51.36231\\include\\iostream",
+            "c:\\program files\\microsoft visual studio\\18\\community\\vc\\tools\\msvc\\14.51.36231\\include\\random"
         ],
         "ImportedModules": [],
         "ImportedHeaderUnits": []

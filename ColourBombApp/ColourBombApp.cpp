@@ -5,6 +5,8 @@
 #include <SFML/Graphics.hpp>
 #include <iostream>
 #include <algorithm>
+#include <vector>
+#include <random>
 
 
 enum class State {Menu, Playing, GameOver};
@@ -79,74 +81,110 @@ struct Menu {
 };
 
 struct Game {
-	sf::RectangleShape redSqrZone, blackSqrZone;
-	sf::CircleShape pinkCircle, greyCircle;
+    sf::RectangleShape redSqrZone, blackSqrZone;
+    std::vector<sf::CircleShape>balls;
     sf::Text gameOverText;
 
-    bool dragging = false;
-	sf::Vector2f dragOffset;
+    int dragIndex = -1;
+    sf::Vector2f dragOffset;
 
-    Game(const sf::Font& font):gameOverText(font,"Game Over", 48) {
-		redSqrZone.setSize({ 150.f, 150.f });
-		redSqrZone.setPosition({ 0.0f, 275.f });
-		redSqrZone.setFillColor(sf::Color::Red);
+    sf::Clock spawnClock;
+    float nextSpawn = 0.f;
+    bool started = false;
+    float fallSpeed = 60.f; //pixels per second
 
-		blackSqrZone.setSize({ 150.f, 150.f });
-		blackSqrZone.setPosition({ 650.f, 275.f });
-		blackSqrZone.setFillColor(sf::Color::Black);
+    std::mt19937 rng{ std::random_device{}() };
+    std::uniform_real_distribution<float> gapDist{ 1.f, 5.f };
+    std::uniform_real_distribution<float> xDist{ 160.f, 620.f };
 
-        pinkCircle.setRadius(10.f);
-        pinkCircle.setFillColor(sf::Color::Magenta);
-		pinkCircle.setPosition({ 375.f, 275.f });
+
+    Game(const sf::Font& font) :gameOverText(font, "Game Over", 48) {
+        redSqrZone.setSize({ 150.f, 150.f });
+        redSqrZone.setPosition({ 0.0f, 275.f });
+        redSqrZone.setFillColor(sf::Color::Red);
+
+        blackSqrZone.setSize({ 150.f, 150.f });
+        blackSqrZone.setPosition({ 650.f, 275.f });
+        blackSqrZone.setFillColor(sf::Color::Black);
 
         gameOverText.setFillColor(sf::Color::Black);
         sf::FloatRect tb = gameOverText.getLocalBounds();
         gameOverText.setOrigin({ tb.position.x + tb.size.x / 2.f, tb.position.y + tb.size.y / 2.f });
         gameOverText.setPosition({ 400.f, 100.f });
 
-	    }
+    }
 
-	void draw(sf::RenderWindow& window) {
-		window.draw(redSqrZone);
-		window.draw(blackSqrZone);
-        window.draw(pinkCircle);
-	}
+    void draw(sf::RenderWindow& window) {
+        window.draw(redSqrZone);
+        window.draw(blackSqrZone);
+        for (const auto& ball : balls)
+            window.draw(ball);
+    }
 
     void drawGameOver(sf::RenderWindow& window) {
-		draw(window);
+        draw(window);
         window.draw(gameOverText);
     }
 
-	void handleClick(sf::Vector2f pos) {
-		if (redSqrZone.getGlobalBounds().contains(pos))
-			onRectangleClicked(0);
-		else if (blackSqrZone.getGlobalBounds().contains(pos))
-			onRectangleClicked(1);
-	}
+    bool overlapsOthers(sf::Vector2f pos, float r, int ignore = -1) const {
+        sf::Vector2f c = pos + sf::Vector2f(r, r);
+        for (int i = 0; i < (int)balls.size(); ++i) {
+            if (i == ignore) continue;
+            float orad = balls[i].getRadius();
+            sf::Vector2f oc = balls[i].getPosition() + sf::Vector2f(orad, orad);
+            float dx = c.x - oc.x;
+            float dy = c.y - oc.y;
+            float minDist = r + orad;
+            if (dx * dx + dy * dy < minDist * minDist)
+                return true;
+        }
+        return false;
+    }
 
-	void handlePress(sf::Vector2f pos) {
-		if (pinkCircle.getGlobalBounds().contains(pos)) {
-			dragging = true;
-			dragOffset = pinkCircle.getPosition() - pos;
-		}
-	}
 
-	void handleMove(sf::Vector2f pos) {
-		if (dragging) {
-			pinkCircle.setPosition(pos + dragOffset);
-		}
-	}
+    void handleClick(sf::Vector2f pos) {
+        if (redSqrZone.getGlobalBounds().contains(pos))
+            onRectangleClicked(0);
+        else if (blackSqrZone.getGlobalBounds().contains(pos))
+            onRectangleClicked(1);
+    }
+
+    void handlePress(sf::Vector2f pos) {
+        for (int i = (int)balls.size() - 1;i >= 0;--i) {
+            if (balls[i].getGlobalBounds().contains(pos)) {
+                dragIndex = i;
+                dragOffset = balls[i].getPosition() - pos;
+                break;
+            }
+        }
+    }
+
+    void handleMove(sf::Vector2f pos) {
+        if (dragIndex == -1) return;
+
+        float r = balls[dragIndex].getRadius();
+        sf::Vector2f current = balls[dragIndex].getPosition();
+        sf::Vector2f target = pos + dragOffset;
+
+        if (!overlapsOthers(target, r, dragIndex))
+            balls[dragIndex].setPosition(target);
+        else if (!overlapsOthers({ target.x, current.y }, r, dragIndex))
+            balls[dragIndex].setPosition({ target.x, current.y });
+        else if (!overlapsOthers({ current.x, target.y }, r, dragIndex))
+            balls[dragIndex].setPosition({ current.x, target.y });
+    }
 
 	void handleRelease(State& state) {
-		if (dragging && touchingBlack()) {
-			state = State::GameOver;
-		}
-		dragging = false;
+        if (dragIndex != -1 && touchingBlack(balls[dragIndex])) {
+            state = State::GameOver;
+           
+        }
+        dragIndex = -1;
 	}
 
-    bool touchingBlack() const {
-		float r = pinkCircle.getRadius();
-		sf::Vector2f center = pinkCircle.getPosition() + sf::Vector2f(r, r); // center of the circle
+    bool touchingBlack(const sf::CircleShape& ball) const {
+		float r = ball.getRadius();
+		sf::Vector2f center = ball.getPosition() + sf::Vector2f(r, r); // center of the circle
 		sf::FloatRect b = blackSqrZone.getGlobalBounds();
 
 		//closest point on the rectangle to the circle's center
@@ -157,6 +195,56 @@ struct Game {
 		float dy = center.y - closestY;
 		return(dx * dx + dy * dy) < (r * r);
     }
+    //bool touchingRed
+
+    bool spawnBall() {
+        const float r = 10.f;
+        for (int attempt = 0;attempt < 50; ++attempt) {
+            sf::Vector2f pos{ xDist(rng),0.f };
+            if (!overlapsOthers(pos, r)) {
+                sf::CircleShape ball(r);
+                ball.setFillColor(sf::Color::Magenta);
+                ball.setPosition(pos);
+                balls.push_back(ball);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void update(float dt) {
+        if (!started) {
+            spawnClock.restart();
+            started = true;
+        }
+
+        if (spawnClock.getElapsedTime().asSeconds() >= nextSpawn) {
+            if (spawnBall()) {
+                spawnClock.restart();
+                nextSpawn = gapDist(rng);
+            }
+        }
+
+
+        // moving + removing, going backwards so erasing is safe
+        for (int i = (int)balls.size() - 1; i >= 0; --i) {
+            if (i == dragIndex) continue;            // the player's ball stays under their control
+
+            sf::Vector2f pos = balls[i].getPosition();
+            sf::Vector2f next = { pos.x, pos.y + fallSpeed * dt };
+
+            if (next.y > 600.f) {                    // fell off the bottom
+                balls.erase(balls.begin() + i);
+                if (dragIndex > i) --dragIndex;      // keep the drag index pointing at the same ball
+                continue;
+            }
+
+            if (!overlapsOthers(next, balls[i].getRadius(), i))
+                balls[i].setPosition(next);          // otherwise wait for the ball in front to move
+        }
+
+    }
+
 };
 
 
@@ -164,10 +252,14 @@ int main() {
     sf::RenderWindow window(sf::VideoMode({ 800,600 }), "Colour Bombs");
     State state = State::Menu;
     sf::Font font("assets/GoogleSans.ttf");
+	sf::Clock frameClock;
 
     Menu menu(font);
     Game game(font);
 
+	float dt = frameClock.restart().asSeconds();
+    float fallSpeed = 20.f; //pixels per second
+ 
     //run the program as long as the window is open
     while (window.isOpen()) {
         //check all the window's events that were triggered since the last iteration of the loop (without this the page becomes unresponsive)
@@ -188,6 +280,7 @@ int main() {
             if (const auto* mouse = event->getIf<sf::Event::MouseMoved>()) {
                 if (state == State::Playing)
                     game.handleMove(window.mapPixelToCoords(mouse->position));
+                    game.update(dt);
             }
 
             if (event->is<sf::Event::MouseButtonReleased>()) {
