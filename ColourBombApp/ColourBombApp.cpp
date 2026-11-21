@@ -99,6 +99,7 @@ struct Game {
 
 
     Game(const sf::Font& font) :gameOverText(font, "Game Over", 48) {
+
         redSqrZone.setSize({ 150.f, 150.f });
         redSqrZone.setPosition({ 0.0f, 275.f });
         redSqrZone.setFillColor(sf::Color::Red);
@@ -126,6 +127,14 @@ struct Game {
         window.draw(gameOverText);
     }
 
+
+    sf::Vector2f clampToWindow(sf::Vector2f pos, float r)const {
+        const float w = 800.f, h = 600.f;
+        pos.x = std::clamp(pos.x, 0.f, w - 2.f * r);
+        pos.y = std::clamp(pos.y, 0.f, h - 2.f * r);
+        return pos;
+    }
+
     bool overlapsOthers(sf::Vector2f pos, float r, int ignore = -1) const {
         sf::Vector2f c = pos + sf::Vector2f(r, r);
         for (int i = 0; i < (int)balls.size(); ++i) {
@@ -140,7 +149,6 @@ struct Game {
         }
         return false;
     }
-
 
     void handleClick(sf::Vector2f pos) {
         if (redSqrZone.getGlobalBounds().contains(pos))
@@ -164,7 +172,7 @@ struct Game {
 
         float r = balls[dragIndex].getRadius();
         sf::Vector2f current = balls[dragIndex].getPosition();
-        sf::Vector2f target = pos + dragOffset;
+        sf::Vector2f target = clampToWindow(pos + dragOffset,r);
 
         if (!overlapsOthers(target, r, dragIndex))
             balls[dragIndex].setPosition(target);
@@ -195,7 +203,6 @@ struct Game {
 		float dy = center.y - closestY;
 		return(dx * dx + dy * dy) < (r * r);
     }
-    //bool touchingRed
 
     bool spawnBall() {
         const float r = 10.f;
@@ -225,24 +232,17 @@ struct Game {
             }
         }
 
-
         // moving + removing, going backwards so erasing is safe
         for (int i = (int)balls.size() - 1; i >= 0; --i) {
-            if (i == dragIndex) continue;            // the player's ball stays under their control
+            if (i == dragIndex) continue;// the player's ball stays under their control
 
+			float r = balls[i].getRadius();
             sf::Vector2f pos = balls[i].getPosition();
-            sf::Vector2f next = { pos.x, pos.y + fallSpeed * dt };
+            sf::Vector2f next = clampToWindow({ pos.x, pos.y + fallSpeed * dt }, r);
 
-            if (next.y > 600.f) {                    // fell off the bottom
-                balls.erase(balls.begin() + i);
-                if (dragIndex > i) --dragIndex;      // keep the drag index pointing at the same ball
-                continue;
-            }
-
-            if (!overlapsOthers(next, balls[i].getRadius(), i))
-                balls[i].setPosition(next);          // otherwise wait for the ball in front to move
+            if (!overlapsOthers(next, r, i))
+                balls[i].setPosition(next);
         }
-
     }
 
 };
