@@ -4,8 +4,10 @@
 #include <SFML/Window.hpp>
 #include <SFML/Graphics.hpp>
 #include <iostream>
+#include <algorithm>
 
-enum class State {Menu, Playing};
+
+enum class State {Menu, Playing, GameOver};
 
 void onRectangleClicked(int rectangleId) {
     // rectangleId: 0 for left square, 1 for right square
@@ -78,21 +80,42 @@ struct Menu {
 
 struct Game {
 	sf::RectangleShape redSqrZone, blackSqrZone;
+	sf::CircleShape pinkCircle, greyCircle;
+    sf::Text gameOverText;
 
-    Game() {
-		redSqrZone.setSize({ 50.f, 50.f });
-		redSqrZone.setPosition({ 100.f, 275.f });
+    bool dragging = false;
+	sf::Vector2f dragOffset;
+
+    Game(const sf::Font& font):gameOverText(font,"Game Over", 48) {
+		redSqrZone.setSize({ 150.f, 150.f });
+		redSqrZone.setPosition({ 0.0f, 275.f });
 		redSqrZone.setFillColor(sf::Color::Red);
 
-		blackSqrZone.setSize({ 50.f, 50.f });
+		blackSqrZone.setSize({ 150.f, 150.f });
 		blackSqrZone.setPosition({ 650.f, 275.f });
 		blackSqrZone.setFillColor(sf::Color::Black);
+
+        pinkCircle.setRadius(10.f);
+        pinkCircle.setFillColor(sf::Color::Magenta);
+		pinkCircle.setPosition({ 375.f, 275.f });
+
+        gameOverText.setFillColor(sf::Color::Black);
+        sf::FloatRect tb = gameOverText.getLocalBounds();
+        gameOverText.setOrigin({ tb.position.x + tb.size.x / 2.f, tb.position.y + tb.size.y / 2.f });
+        gameOverText.setPosition({ 400.f, 100.f });
+
 	    }
 
 	void draw(sf::RenderWindow& window) {
 		window.draw(redSqrZone);
 		window.draw(blackSqrZone);
+        window.draw(pinkCircle);
 	}
+
+    void drawGameOver(sf::RenderWindow& window) {
+		draw(window);
+        window.draw(gameOverText);
+    }
 
 	void handleClick(sf::Vector2f pos) {
 		if (redSqrZone.getGlobalBounds().contains(pos))
@@ -100,46 +123,89 @@ struct Game {
 		else if (blackSqrZone.getGlobalBounds().contains(pos))
 			onRectangleClicked(1);
 	}
+
+	void handlePress(sf::Vector2f pos) {
+		if (pinkCircle.getGlobalBounds().contains(pos)) {
+			dragging = true;
+			dragOffset = pinkCircle.getPosition() - pos;
+		}
+	}
+
+	void handleMove(sf::Vector2f pos) {
+		if (dragging) {
+			pinkCircle.setPosition(pos + dragOffset);
+		}
+	}
+
+	void handleRelease(State& state) {
+		if (dragging && touchingBlack()) {
+			state = State::GameOver;
+		}
+		dragging = false;
+	}
+
+    bool touchingBlack() const {
+		float r = pinkCircle.getRadius();
+		sf::Vector2f center = pinkCircle.getPosition() + sf::Vector2f(r, r); // center of the circle
+		sf::FloatRect b = blackSqrZone.getGlobalBounds();
+
+		//closest point on the rectangle to the circle's center
+        float closestX = std::clamp(center.x, b.position.x, b.position.x + b.size.x);
+		float closestY = std::clamp(center.y, b.position.y, b.position.y + b.size.y);
+
+		float dx = center.x - closestX;
+		float dy = center.y - closestY;
+		return(dx * dx + dy * dy) < (r * r);
+    }
 };
 
 
-int main(){
-    sf::RenderWindow window(sf::VideoMode({800,600}),"Colour Bombs");
+int main() {
+    sf::RenderWindow window(sf::VideoMode({ 800,600 }), "Colour Bombs");
     State state = State::Menu;
     sf::Font font("assets/GoogleSans.ttf");
 
     Menu menu(font);
-    Game game;
-   
-	//run the program as long as the window is open
-	while (window.isOpen()) {
-		//check all the window's events that were triggered since the last iteration of the loop (without this the page becomes unresponsive)
-        while (const std::optional event = window.pollEvent()) {
-            //close the window if the user presses the close button
+    Game game(font);
+
+    //run the program as long as the window is open
+    while (window.isOpen()) {
+        //check all the window's events that were triggered since the last iteration of the loop (without this the page becomes unresponsive)
+        while (const std::optional event = window.pollEvent())
+        {
             if (event->is<sf::Event::Closed>())
                 window.close();
 
-            // Handle mouse click events
-            if (event->is<sf::Event::MouseButtonPressed>()) {
-                sf::Vector2f pos = static_cast<sf::Vector2f>(sf::Mouse::getPosition(window));
+            if (const auto* mouse = event->getIf<sf::Event::MouseButtonPressed>()) {
+                sf::Vector2f pos = window.mapPixelToCoords(mouse->position);
 
                 if (state == State::Menu)
                     menu.handleClick(pos, window, state);
                 else if (state == State::Playing)
-                    game.handleClick(pos);
-
+                    game.handlePress(pos);
             }
 
-            window.clear(sf::Color::White);
+            if (const auto* mouse = event->getIf<sf::Event::MouseMoved>()) {
+                if (state == State::Playing)
+                    game.handleMove(window.mapPixelToCoords(mouse->position));
+            }
 
-            if (state == State::Menu)
-                menu.draw(window);
-            else if (state == State::Playing)
-                game.draw(window);
-
-
-
-            window.display();
+            if (event->is<sf::Event::MouseButtonReleased>()) {
+                if (state == State::Playing)
+                    game.handleRelease(state);
+            }
         }
+        window.clear(sf::Color::White);
+
+        if (state == State::Menu)
+            menu.draw(window);
+        else if (state == State::Playing)
+            game.draw(window);
+        else if (state == State::GameOver) {
+            game.draw(window);
+            game.drawGameOver(window);
+            
+        }
+        window.display();
     }
 }
