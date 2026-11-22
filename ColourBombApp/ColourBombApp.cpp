@@ -82,9 +82,9 @@ struct Menu {
 
 struct Ball {
     sf::CircleShape shape;
-    float speed;
-    float delay;
-
+    float speed = 20.f;
+    float delay = 0.f;
+    bool inRed = false;
 };
 
 struct Game {
@@ -137,11 +137,17 @@ struct Game {
         window.draw(gameOverText);
     }
 
-
     sf::Vector2f clampToWindow(sf::Vector2f pos, float r)const {
         const float w = 800.f, h = 600.f;
         pos.x = std::clamp(pos.x, 0.f, w - 2.f * r);
         pos.y = std::clamp(pos.y, 0.f, h - 2.f * r);
+        return pos;
+    }
+
+    sf::Vector2f clampToRedBox(sf::Vector2f pos, float r)const {
+        sf::FloatRect b = redSqrZone.getGlobalBounds();
+        pos.x = std::clamp(pos.x, b.position.x, b.position.x + b.size.x-2.f*r);
+        pos.y = std::clamp(pos.y, b.position.y, b.position.y + b.size.x - 2.f * r);
         return pos;
     }
 
@@ -160,6 +166,17 @@ struct Game {
         return false;
     }
 
+    bool insideRed(const sf::CircleShape& ball)const {
+        float r = ball.getRadius();
+        sf::Vector2f p = ball.getPosition();
+        sf::FloatRect b = redSqrZone.getGlobalBounds();
+
+        return p.x >= b.position.x &&
+            p.y >= b.position.y &&
+            p.x + 2.f * r <= b.position.x + b.size.x &&
+            p.y + 2.f * r <= b.position.y + b.size.y;
+    }
+
     void handleClick(sf::Vector2f pos) {
         if (redSqrZone.getGlobalBounds().contains(pos))
             onRectangleClicked(0);
@@ -169,7 +186,7 @@ struct Game {
 
     void handlePress(sf::Vector2f pos) {
         for (int i = (int)balls.size() - 1;i >= 0;--i) {
-            if (balls[i].shape.getGlobalBounds().contains(pos)) {
+            if (!balls[i].inRed && balls[i].shape.getGlobalBounds().contains(pos)) {
                 dragIndex = i;
                 dragOffset = balls[i].shape.getPosition() - pos;
                 break;
@@ -194,9 +211,12 @@ struct Game {
     }
 
 	void handleRelease(State& state) {
-        if (dragIndex != -1 && touchingBlack(balls[dragIndex].shape)) {
-            state = State::GameOver;
-           
+        if (dragIndex != -1) {
+            Ball& b = balls[dragIndex];
+            if (touchingBlack(b.shape))
+                state = State::GameOver;
+            else if (insideRed(b.shape))
+                b.inRed = true;
         }
         dragIndex = -1;
 	}
@@ -251,6 +271,7 @@ struct Game {
             if (i == dragIndex) continue;
 
             Ball& b = balls[i];
+            if (b.inRed) continue;
 
             if (b.delay > 0.f) { 
                 b.delay -= dt;
@@ -265,7 +286,6 @@ struct Game {
                 b.shape.setPosition(next);
         }
     }
-
 };
 
 int main() {
@@ -318,8 +338,8 @@ int main() {
         else if (state == State::GameOver) {
             game.draw(window);
             game.drawGameOver(window);
-            
         }
+
         window.display();
     }
 }
