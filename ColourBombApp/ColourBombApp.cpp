@@ -85,6 +85,7 @@ struct Ball {
     float speed = 20.f;
     float delay = 0.f;
     bool inRed = false;
+	bool inBlack = false;
 };
 
 struct Game {
@@ -134,6 +135,7 @@ struct Game {
 
     void drawGameOver(sf::RenderWindow& window) {
         draw(window);
+        //count score
         window.draw(gameOverText);
     }
 
@@ -151,10 +153,20 @@ struct Game {
         return pos;
     }
 
+    sf::Vector2f clampToBlackBox(sf::Vector2f pos, float r)const {
+        sf::FloatRect b = blackSqrZone.getGlobalBounds();
+        pos.x = std::clamp(pos.x, b.position.x, b.position.x + b.size.x - 2.f * r);
+        pos.y = std::clamp(pos.y, b.position.y, b.position.y + b.size.x - 2.f * r);
+        return pos;
+    }
+
     bool overlapsOthers(sf::Vector2f pos, float r, int ignore = -1) const {
         sf::Vector2f c = pos + sf::Vector2f(r, r);
         for (int i = 0; i < (int)balls.size(); ++i) {
             if (i == ignore) continue;
+            // Skip collision check if this ball is in the red box
+            if (balls[i].inRed) continue;
+            if (balls[i].inBlack) continue;
             float orad = balls[i].shape.getRadius();
             sf::Vector2f oc = balls[i].shape.getPosition() + sf::Vector2f(orad, orad);
             float dx = c.x - oc.x;
@@ -177,6 +189,17 @@ struct Game {
             p.y + 2.f * r <= b.position.y + b.size.y;
     }
 
+    bool insideBlack(const sf::CircleShape& ball)const {
+        float r = ball.getRadius();
+        sf::Vector2f p = ball.getPosition();
+        sf::FloatRect b = blackSqrZone.getGlobalBounds();
+
+        return p.x >= b.position.x &&
+            p.y >= b.position.y &&
+            p.x + 2.f * r <= b.position.x + b.size.x &&
+            p.y + 2.f * r <= b.position.y + b.size.y;
+    }
+
     void handleClick(sf::Vector2f pos) {
         if (redSqrZone.getGlobalBounds().contains(pos))
             onRectangleClicked(0);
@@ -186,7 +209,7 @@ struct Game {
 
     void handlePress(sf::Vector2f pos) {
         for (int i = (int)balls.size() - 1;i >= 0;--i) {
-            if (!balls[i].inRed && balls[i].shape.getGlobalBounds().contains(pos)) {
+            if (!balls[i].inRed && !balls[i].inBlack && balls[i].shape.getGlobalBounds().contains(pos)) {
                 dragIndex = i;
                 dragOffset = balls[i].shape.getPosition() - pos;
                 break;
@@ -214,9 +237,12 @@ struct Game {
         if (dragIndex != -1) {
             Ball& b = balls[dragIndex];
             if (touchingBlack(b.shape))
-                state = State::GameOver;
+                b.inBlack = true;
+                //state = State::GameOver;
             else if (insideRed(b.shape))
                 b.inRed = true;
+            else if (insideBlack(b.shape))
+                b.inBlack = true;
         }
         dragIndex = -1;
 	}
@@ -240,9 +266,11 @@ struct Game {
         for (int attempt = 0;attempt < 50; ++attempt) {
             sf::Vector2f pos{ xDist(rng),0.f };
             if (!overlapsOthers(pos, r)) {
-                Ball (b);
+                Ball b;
                 b.shape.setRadius(r);
-                b.shape.setFillColor(sf::Color::Magenta);
+                // Randomly choose between Black and Magenta
+                sf::Color ballColor = (rng() % 2 == 0) ? sf::Color::Black : sf::Color::Magenta;
+                b.shape.setFillColor(ballColor);
                 b.shape.setPosition(pos);
                 b.speed = speedDist(rng);
                 b.delay = delayDist(rng);
@@ -272,6 +300,7 @@ struct Game {
 
             Ball& b = balls[i];
             if (b.inRed) continue;
+            if (b.inBlack) continue;
 
             if (b.delay > 0.f) { 
                 b.delay -= dt;
