@@ -32,35 +32,28 @@ void centreText(sf::Text& text, const sf::RectangleShape& button) {
 }
 
 struct Menu {
-	sf::RectangleShape tutorialBtn,playBtn,exitBtn;
-	sf::Text tutorialBtnTxt, playBtnTxt, exitBtnTxt;
+	sf::RectangleShape playBtn,exitBtn;
+	sf::Text playBtnTxt, exitBtnTxt;
     
-    Menu(const sf::Font& font) :
-        tutorialBtnTxt(font, "Tutorial", 24),
+    Menu(const sf::Font& font):
         playBtnTxt(font, "Play", 24),
         exitBtnTxt(font, "Exit", 24)
     {
-        tutorialBtn.setSize({280.f,50.f});
-        tutorialBtn.setPosition({ 275.f,100.f });
-        tutorialBtn.setFillColor(sf::Color::Blue);
 
         playBtn.setSize({ 280.f,50.f });
-        playBtn.setPosition({ 275.f,250.f });
+        playBtn.setPosition({ 275.f,200.f });
         playBtn.setFillColor(sf::Color::Blue);
 
         exitBtn.setSize({ 280.f,50.f });
-        exitBtn.setPosition({ 275.f,400.f });
+        exitBtn.setPosition({ 275.f,350.f });
         exitBtn.setFillColor(sf::Color::Blue);
 
-        centreText(tutorialBtnTxt, tutorialBtn);
         centreText(playBtnTxt, playBtn);
         centreText(exitBtnTxt, exitBtn);
 
     }
 
     void draw(sf::RenderWindow& window) {
-        window.draw(tutorialBtn);
-        window.draw(tutorialBtnTxt);
         window.draw(playBtn);
         window.draw(playBtnTxt);
         window.draw(exitBtn);
@@ -68,10 +61,8 @@ struct Menu {
     }
 
     void handleClick(sf::Vector2f pos, sf::RenderWindow& window, State& state) {
-        if (tutorialBtn.getGlobalBounds().contains(pos))
-            std::cout << "Tutorial Clicked\n";//test msg for console
 
-        else if (playBtn.getGlobalBounds().contains(pos))
+        if (playBtn.getGlobalBounds().contains(pos))
             state = State::Playing;
 
         else if (exitBtn.getGlobalBounds().contains(pos))
@@ -81,11 +72,14 @@ struct Menu {
 
 struct Ball {
 	sf::CircleShape shape;
-	float speed = 20.f;
+	float speed = 65.f;
 	float delay = 0.f;
 	bool inRed = false;
 	bool inBlack = false;
 	sf::Color color;
+	float lifeTimer = 0.f;      // Timer for out-of-zone detection
+	bool isDetonating = false;  // Whether ball is in danger state
+	sf::Color originalColor;    // Store original color for restoration
 };
 
 struct Game {
@@ -95,23 +89,24 @@ struct Game {
     int ballsInRed = 0; // counter for red balls in red zone
     int ballsInBlack = 0; // counter for black balls in black zone
     int totalRoundScore = 0; // total score for the round
+	int bankedScore = 0; 
 
 
-    std::uniform_real_distribution<float> speedDist{ 8.f, 40.f };   // each ball picks its own
-    std::uniform_real_distribution<float> delayDist{ 0.f, 3.f };
+	std::uniform_real_distribution<float> speedDist{ 30.f, 70.f };   // faster ball movement
+	std::uniform_real_distribution<float> delayDist{ 0.f, 3.f };
 
-    sf::Text gameOverText;
+	sf::Text gameOverText;
 	sf::Text scoreText;
 
-    int dragIndex = -1;
-    sf::Vector2f dragOffset;
+	int dragIndex = -1;
+	sf::Vector2f dragOffset;
 
-    sf::Clock spawnClock;
-    float nextSpawn = 0.f;
-    bool started = false;
+	sf::Clock spawnClock;
+	float nextSpawn = 0.f;
+	bool started = false;
 
-    std::mt19937 rng{ std::random_device{}() };
-    std::uniform_real_distribution<float> gapDist{ 1.f, 5.f };
+	std::mt19937 rng{ std::random_device{}() };
+	std::uniform_real_distribution<float> gapDist{ 0.4f, 1.2f };
     std::uniform_real_distribution<float> xDist{ 160.f, 620.f };
 
     Game(const sf::Font& font) :gameOverText(font, "Game Over", 48), scoreText(font, "Score: 0", 24) {
@@ -122,7 +117,7 @@ struct Game {
 
         blackSqrZone.setSize({ 150.f, 150.f });
         blackSqrZone.setPosition({ 650.f, 275.f });
-        blackSqrZone.setFillColor(sf::Color::Black);
+        blackSqrZone.setFillColor(sf::Color(128, 128, 128));  // Grey
 
         gameOverText.setFillColor(sf::Color::Black);
         sf::FloatRect tb = gameOverText.getLocalBounds();
@@ -282,30 +277,24 @@ struct Game {
 
 	void clearRedZone() {
 		for (const auto& ball : balls) {
-			if (ball.inRed) {
-				totalRoundScore += 10;
-			}
 		}
 		for (int i = (int)balls.size() - 1; i >= 0; --i) {
 			if (balls[i].inRed) {
+                ++bankedScore;
 				balls.erase(balls.begin() + i);
 			}
 		}
-		ballsInRed = 0;
 	}
 
 	void clearBlackZone() {
 		for (const auto& ball : balls) {
-			if (ball.inBlack) {
-				totalRoundScore += 10;
-			}
 		}
 		for (int i = (int)balls.size() - 1; i >= 0; --i) {
 			if (balls[i].inBlack) {
+                ++bankedScore;
 				balls.erase(balls.begin() + i);
 			}
 		}
-		ballsInBlack = 0;
 	}
 
 	void updateScoreDisplay() {
@@ -313,99 +302,101 @@ struct Game {
 	}
 
 	bool spawnBall() {
-        const float r = 10.f;
-        for (int attempt = 0;attempt < 50; ++attempt) {
-            sf::Vector2f pos{ xDist(rng),0.f };
-            if (!overlapsOthers(pos, r)) {
-                Ball b;
-                b.shape.setRadius(r);
-                // Randomly choose between Black and Magenta
-                sf::Color ballColor = (rng() % 2 == 0) ? sf::Color::Black : sf::Color::Magenta;
-                b.color = ballColor;  // Store the color in the Ball struct
-                b.shape.setFillColor(ballColor);
-                b.shape.setPosition(pos);
-                b.speed = speedDist(rng);
-                b.delay = delayDist(rng);
-                balls.push_back(b);
-                return true;
-            }
-        }
-        return false;
-    }
+		const float r = 10.f;
+		for (int attempt = 0; attempt < 5; ++attempt) {
+			sf::Vector2f pos{ xDist(rng), 0.f };
+			if (!overlapsOthers(pos, r)) {
+				Ball b;
+				b.shape.setRadius(r);
+				sf::Color ballColor = (rng() % 2 == 0) ? sf::Color::Black : sf::Color::Magenta;
+				b.color = ballColor;
+				b.originalColor = ballColor;  // Store original color
+				b.shape.setFillColor(ballColor);
+				b.shape.setPosition(pos);
+				b.speed = speedDist(rng);
+				b.delay = delayDist(rng);
+				b.lifeTimer = 0.f;           // Initialize timer
+				b.isDetonating = false;      // Not detonating yet
+				balls.push_back(b);
+				return true;
+			}
+		}
+		return false;
+	}
 
-    void update(float dt) {
-        if (!started) {
-            spawnClock.restart();
-            started = true;
-        }
+	void update(float dt, State& state) {
+		if (!started) {
+			spawnClock.restart();
+			started = true;
+		}
 
-        if (spawnClock.getElapsedTime().asSeconds() >= nextSpawn) {
-            if (spawnBall()) {
-                spawnClock.restart();
-                nextSpawn = gapDist(rng);
-            }
-        }
+		if (spawnClock.getElapsedTime().asSeconds() >= nextSpawn) {
+			if (spawnBall()) {
+				spawnClock.restart();
+				nextSpawn = gapDist(rng);
+			}
+		}
 
-        // Count balls in zones and clear if needed
-        ballsInRed = 0;
-        ballsInBlack = 0;
-        for (const auto& ball : balls) {
-            if (ball.inRed) ballsInRed++;
-            if (ball.inBlack) ballsInBlack++;
-        }
+		ballsInRed = 0;
+		ballsInBlack = 0;
+        totalRoundScore = bankedScore;
 
-        if (ballsInRed >= 10) clearRedZone();
-        if (ballsInBlack >= 10) clearBlackZone();
 
-        // Update score display
-        updateScoreDisplay();
+		for (const auto& ball : balls) {
+			if (ball.inRed) ballsInRed++, totalRoundScore++;
+			if (ball.inBlack) ballsInBlack++, totalRoundScore++;
+		}
 
-        // moving + removing, going backwards so erasing is safe
-        for (int i = (int)balls.size() - 1; i >= 0; --i) {
-            if (i == dragIndex) continue;
+		if (ballsInRed >= 10) clearRedZone();
+		if (ballsInBlack >= 10) clearBlackZone();
 
-            Ball& b = balls[i];
-            if (b.inRed) continue;
-            if (b.inBlack) continue;
+		// Update score display
+		updateScoreDisplay();
 
-            if (b.delay > 0.f) { 
-                b.delay -= dt;
-                continue;
-            }
-            ballsInRed = 0;
-            ballsInBlack = 0;
-            totalRoundScore = 0;
+		// moving + removing, going backwards so erasing is safe
+		for (int i = (int)balls.size() - 1; i >= 0; --i) {
+			if (i == dragIndex) continue;
 
-		//for loop to count the number of balls in red and black zones
-			for (const auto& ball : balls) {
-				if (ball.inRed && ball.color == sf::Color::Magenta) {
-					ballsInRed++;
-                    totalRoundScore++;
-				}
-				if (ball.inBlack && ball.color == sf::Color::Black) {
-					ballsInBlack++;
-                    totalRoundScore++;
-				}
-                if (ballsInRed >= 10) {
-                    balls.erase(std::remove_if(balls.begin(), balls.end(), [](const Ball& b) {return b.inRed;}), balls.end());
-                    ballsInRed = 0;
-                }
-                if (ballsInBlack >= 10) {
-                    balls.erase(std::remove_if(balls.begin(), balls.end(), [](const Ball& b) {return b.inBlack;}), balls.end());
-                    ballsInBlack = 0;
-                }
+			Ball& b = balls[i];
 
+			if (b.delay > 0.f) { 
+				b.delay -= dt;
+				continue;
 			}
 
+			// Update detonation timer
+			if (!b.inRed && !b.inBlack) {
+				b.lifeTimer += dt;
 
-            float r = b.shape.getRadius();
-            sf::Vector2f pos = b.shape.getPosition();
-            sf::Vector2f next = clampToWindow({ pos.x, pos.y + b.speed * dt }, r);
+				// Ball changes color at 5 seconds
+				if (b.lifeTimer >= 5.0f && !b.isDetonating) {
+					b.isDetonating = true;
+					b.shape.setFillColor(sf::Color::Yellow);  // Warning color
+				}
 
-            if (!overlapsOthers(next, r, i))
-                b.shape.setPosition(next);
-        }
-    }
+				// Game Over at 7 seconds
+				if (b.lifeTimer >= 7.0f) {
+					state = State::GameOver;
+					return;
+				}
+			} else {
+				// Reset timer if ball enters correct zone
+				b.lifeTimer = 0.f;
+				b.isDetonating = false;
+				b.shape.setFillColor(b.originalColor);
+			}
+
+			if (b.inRed) continue;
+			if (b.inBlack) continue;
+
+			float r = b.shape.getRadius();
+			sf::Vector2f pos = b.shape.getPosition();
+			sf::Vector2f next = clampToWindow({ pos.x, pos.y + b.speed * dt }, r);
+
+			if (!overlapsOthers(next, r, i))
+				b.shape.setPosition(next);
+		}
+	}
 };
 
 int main() {
@@ -449,7 +440,7 @@ int main() {
         window.clear(sf::Color::White);
 
         if (state == State::Playing)
-            game.update(dt);
+            game.update(dt, state);
 
         if (state == State::Menu)
             menu.draw(window);
