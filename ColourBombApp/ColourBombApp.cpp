@@ -11,16 +11,6 @@
 
 enum class State {Menu, Playing, GameOver};
 
-void onRectangleClicked(int rectangleId) {
-    // rectangleId: 0 for left square, 1 for right square
-    if (rectangleId == 0) {
-        std::cout << "Left rectangle clicked\n";
-    }
-    else if (rectangleId == 1) {
-        std::cout << "Right rectangle clicked\n";
-    }
-}
-
 void centreText(sf::Text& text, const sf::RectangleShape& button) {
     sf::FloatRect bounds = text.getLocalBounds();
     text.setOrigin({ bounds.position.x + bounds.size.x / 2.f,
@@ -206,13 +196,6 @@ struct Game {
             p.y + 2.f * r <= b.position.y + b.size.y;
     }
 
-    void handleClick(sf::Vector2f pos) {
-        if (redSqrZone.getGlobalBounds().contains(pos))
-            onRectangleClicked(0);
-        else if (blackSqrZone.getGlobalBounds().contains(pos))
-            onRectangleClicked(1);
-    }
-
     void handlePress(sf::Vector2f pos) {
         for (int i = (int)balls.size() - 1;i >= 0;--i) {
             if (!balls[i].inRed && !balls[i].inBlack && balls[i].shape.getGlobalBounds().contains(pos)) {
@@ -315,8 +298,8 @@ struct Game {
 				b.shape.setPosition(pos);
 				b.speed = speedDist(rng);
 				b.delay = delayDist(rng);
-				b.lifeTimer = 0.f;           // Initialize timer
-				b.isDetonating = false;      // Not detonating yet
+				b.lifeTimer = 0.f; // Initialize timer
+				b.isDetonating = false;   // Not detonating yet
 				balls.push_back(b);
 				return true;
 			}
