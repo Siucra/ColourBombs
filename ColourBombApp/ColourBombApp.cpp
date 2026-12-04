@@ -34,7 +34,7 @@ void centreText(sf::Text& text, const sf::RectangleShape& button) {
 struct Menu {
 	sf::RectangleShape tutorialBtn,playBtn,exitBtn;
 	sf::Text tutorialBtnTxt, playBtnTxt, exitBtnTxt;
-
+    
     Menu(const sf::Font& font) :
         tutorialBtnTxt(font, "Tutorial", 24),
         playBtnTxt(font, "Play", 24),
@@ -77,25 +77,31 @@ struct Menu {
         else if (exitBtn.getGlobalBounds().contains(pos))
             window.close();
     }
-
 };
 
 struct Ball {
-    sf::CircleShape shape;
-    float speed = 20.f;
-    float delay = 0.f;
-    bool inRed = false;
+	sf::CircleShape shape;
+	float speed = 20.f;
+	float delay = 0.f;
+	bool inRed = false;
 	bool inBlack = false;
+	sf::Color color;
 };
 
 struct Game {
     sf::RectangleShape redSqrZone, blackSqrZone;
     std::vector<Ball>balls;
 
+    int ballsInRed = 0; // counter for red balls in red zone
+    int ballsInBlack = 0; // counter for black balls in black zone
+    int totalRoundScore = 0; // total score for the round
+
+
     std::uniform_real_distribution<float> speedDist{ 8.f, 40.f };   // each ball picks its own
     std::uniform_real_distribution<float> delayDist{ 0.f, 3.f };
 
     sf::Text gameOverText;
+	sf::Text scoreText;
 
     int dragIndex = -1;
     sf::Vector2f dragOffset;
@@ -108,8 +114,7 @@ struct Game {
     std::uniform_real_distribution<float> gapDist{ 1.f, 5.f };
     std::uniform_real_distribution<float> xDist{ 160.f, 620.f };
 
-
-    Game(const sf::Font& font) :gameOverText(font, "Game Over", 48) {
+    Game(const sf::Font& font) :gameOverText(font, "Game Over", 48), scoreText(font, "Score: 0", 24) {
 
         redSqrZone.setSize({ 150.f, 150.f });
         redSqrZone.setPosition({ 0.0f, 275.f });
@@ -124,6 +129,11 @@ struct Game {
         gameOverText.setOrigin({ tb.position.x + tb.size.x / 2.f, tb.position.y + tb.size.y / 2.f });
         gameOverText.setPosition({ 400.f, 100.f });
 
+        scoreText.setFillColor(sf::Color::Black);
+        sf::FloatRect tb2 = scoreText.getLocalBounds();
+        scoreText.setOrigin({ tb2.position.x + tb2.size.x / 2.f, tb2.position.y + tb2.size.y / 2.f });
+        scoreText.setPosition({ 400.f, 50.f });
+
     }
 
     void draw(sf::RenderWindow& window) {
@@ -131,6 +141,7 @@ struct Game {
         window.draw(blackSqrZone);
         for (const auto& ball : balls)
             window.draw(ball.shape);
+        window.draw(scoreText);
     }
 
     void drawGameOver(sf::RenderWindow& window) {
@@ -234,17 +245,25 @@ struct Game {
     }
 
 	void handleRelease(State& state) {
-        if (dragIndex != -1) {
-            Ball& b = balls[dragIndex];
-            if (touchingBlack(b.shape))
-                b.inBlack = true;
-                //state = State::GameOver;
-            else if (insideRed(b.shape))
-                b.inRed = true;
-            else if (insideBlack(b.shape))
-                b.inBlack = true;
-        }
-        dragIndex = -1;
+		if (dragIndex != -1) {
+			Ball& b = balls[dragIndex];
+			if (insideRed(b.shape)) {
+				b.inRed = true;
+
+				// Game Over if BLACK ball is placed in RED zone
+				if (b.color == sf::Color::Black) {
+					state = State::GameOver;
+				}
+			}
+			else if (insideBlack(b.shape)) {
+				b.inBlack = true;
+				// Game Over if MAGENTA ball is placed in BLACK zone
+				if (b.color == sf::Color::Magenta) {
+					state = State::GameOver;
+				}
+			}
+		}
+		dragIndex = -1;
 	}
 
     bool touchingBlack(const sf::CircleShape& ball) const {
@@ -259,9 +278,41 @@ struct Game {
 		float dx = center.x - closestX;
 		float dy = center.y - closestY;
 		return(dx * dx + dy * dy) < (r * r);
-    }
+	}
 
-    bool spawnBall() {
+	void clearRedZone() {
+		for (const auto& ball : balls) {
+			if (ball.inRed) {
+				totalRoundScore += 10;
+			}
+		}
+		for (int i = (int)balls.size() - 1; i >= 0; --i) {
+			if (balls[i].inRed) {
+				balls.erase(balls.begin() + i);
+			}
+		}
+		ballsInRed = 0;
+	}
+
+	void clearBlackZone() {
+		for (const auto& ball : balls) {
+			if (ball.inBlack) {
+				totalRoundScore += 10;
+			}
+		}
+		for (int i = (int)balls.size() - 1; i >= 0; --i) {
+			if (balls[i].inBlack) {
+				balls.erase(balls.begin() + i);
+			}
+		}
+		ballsInBlack = 0;
+	}
+
+	void updateScoreDisplay() {
+		scoreText.setString("Score: " + std::to_string(totalRoundScore));
+	}
+
+	bool spawnBall() {
         const float r = 10.f;
         for (int attempt = 0;attempt < 50; ++attempt) {
             sf::Vector2f pos{ xDist(rng),0.f };
@@ -270,6 +321,7 @@ struct Game {
                 b.shape.setRadius(r);
                 // Randomly choose between Black and Magenta
                 sf::Color ballColor = (rng() % 2 == 0) ? sf::Color::Black : sf::Color::Magenta;
+                b.color = ballColor;  // Store the color in the Ball struct
                 b.shape.setFillColor(ballColor);
                 b.shape.setPosition(pos);
                 b.speed = speedDist(rng);
@@ -294,6 +346,20 @@ struct Game {
             }
         }
 
+        // Count balls in zones and clear if needed
+        ballsInRed = 0;
+        ballsInBlack = 0;
+        for (const auto& ball : balls) {
+            if (ball.inRed) ballsInRed++;
+            if (ball.inBlack) ballsInBlack++;
+        }
+
+        if (ballsInRed >= 10) clearRedZone();
+        if (ballsInBlack >= 10) clearBlackZone();
+
+        // Update score display
+        updateScoreDisplay();
+
         // moving + removing, going backwards so erasing is safe
         for (int i = (int)balls.size() - 1; i >= 0; --i) {
             if (i == dragIndex) continue;
@@ -306,6 +372,31 @@ struct Game {
                 b.delay -= dt;
                 continue;
             }
+            ballsInRed = 0;
+            ballsInBlack = 0;
+            totalRoundScore = 0;
+
+		//for loop to count the number of balls in red and black zones
+			for (const auto& ball : balls) {
+				if (ball.inRed && ball.color == sf::Color::Magenta) {
+					ballsInRed++;
+                    totalRoundScore++;
+				}
+				if (ball.inBlack && ball.color == sf::Color::Black) {
+					ballsInBlack++;
+                    totalRoundScore++;
+				}
+                if (ballsInRed >= 10) {
+                    balls.erase(std::remove_if(balls.begin(), balls.end(), [](const Ball& b) {return b.inRed;}), balls.end());
+                    ballsInRed = 0;
+                }
+                if (ballsInBlack >= 10) {
+                    balls.erase(std::remove_if(balls.begin(), balls.end(), [](const Ball& b) {return b.inBlack;}), balls.end());
+                    ballsInBlack = 0;
+                }
+
+			}
+
 
             float r = b.shape.getRadius();
             sf::Vector2f pos = b.shape.getPosition();
